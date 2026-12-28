@@ -22,7 +22,7 @@ function order(items,book,today,part){
   const last={};for(const[d,ls]of Object.entries(book))if(d<today)for(const l of ls){const id=l[part];if(!last[id]||d>last[id])last[id]=d}
   return items.map(i=>[last[i.id]?-Math.min(daysAgo(last[i.id],today),60):-99,rnd(today+i.id),i]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2]);
 }
-const canTry=(t,p)=>!!(t&&p&&t.layer&&(p.layer||p.photo));
+const canTry=(t,p,o)=>!!(t&&p&&t.layer&&(p.layer||p.photo)&&(!o||o.outer&&o.id!==t.id));
 const pools=()=>{const on=all().filter(i=>!st.off[i.id]);return[on.filter(i=>['tee','shirt','hoodie'].includes(i.kind)&&i.layer),on.filter(i=>i.kind==='pants'&&(i.layer||i.photo))]};
 function pick(k,today,have,skip=[]){
   const book=st.book[k],[tops,pants]=pools(k),T=order(tops,book,today,'t'),P=order(pants,book,today,'p');
@@ -33,6 +33,7 @@ function pick(k,today,have,skip=[]){
 function looks(k,today){
   const b=st.book[k],[tops,pants]=pools(k);let l=(b[today]||[]).filter(x=>tops.some(i=>i.id===x.t)&&pants.some(i=>i.id===x.p));
   while(l.length<3){const n=pick(k,today,l);if(!n)break;l.push(n)}
+  for(const x of l)if(x.o&&!(by(x.o)&&by(x.o).outer&&!st.off[x.o]))delete x.o;
   b[today]=l;for(const d of Object.keys(b))if(daysAgo(d,today)>60)delete b[d];
   save();return l;
 }
@@ -40,21 +41,45 @@ const imgs={};
 const load=src=>imgs[src]||(imgs[src]=new Promise((ok,no)=>{const i=new Image;i.onload=()=>ok(i);i.onerror=no;i.src=src}));
 async function draw(c,l){
   const base=await load(pack.base),x=c.getContext('2d');c.width=base.naturalWidth;c.height=base.naturalHeight;
-  const layers=await Promise.all([by(l.p),by(l.t)].filter(i=>i.layer).map(async i=>[await load(i.layer),i.at]));
+  const o=l.o&&by(l.o),layers=await Promise.all([...[by(l.p),by(l.t)].filter(i=>i.layer).map(i=>[i.layer,i.at]),...(o&&o.outer?[[o.outer,o.outerAt]]:[])].map(async([s,at])=>[await load(s),at]));
   x.drawImage(base,0,0);for(const[i,at]of layers)x.drawImage(i,at[0],at[1]);
 }
 const share=(c,name)=>c.toBlob(async b=>{const f=new File([b],name+'.jpg',{type:'image/jpeg'});if(navigator.canShare&&navigator.canShare({files:[f]}))try{await navigator.share({files:[f]})}catch(e){}else{const a=el('a',{href:URL.createObjectURL(b),download:f.name});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5e3)}},'image/jpeg',.92);
+const same=(a,b)=>a&&b&&a.t===b.t&&a.p===b.p&&(a.o||null)===(b.o||null);
+const ICONS={share:'M12 3v12M7.5 7.5 12 3l4.5 4.5M5 12v8h14v-8',save:'M6 3h12v18l-6-5-6 5z',tag:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-6 8-6s8 2 8 6',close:'M6 6l12 12M18 6 6 18',layer:'M12 5v14M5 12h14'};
+function icon(n){const N='http://www.w3.org/2000/svg',s=document.createElementNS(N,'svg'),p=document.createElementNS(N,'path');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');p.setAttribute('d',ICONS[n]);s.append(p);return s}
+// what is worn, from the outside in; the photo's own shoes are named only when no other pair was picked
+const worn=l=>[['o',l.o&&by(l.o)],['t',by(l.t)],['p',by(l.p)],['f',(l.f&&by(l.f))||all().find(i=>i.kind==='shoes'&&i.photo)]].filter(x=>x[1]);
+const thumbs=l=>el('div',{className:'thumbs'},...worn(l).map(([,i])=>el('figure',{},el('img',{src:i.img,alt:''}),el('figcaption',{textContent:i.name}))));
+const saved=l=>(st.pairs||[]).find(x=>same(x,l)&&(x.f||null)===(l.f||null));
+async function keep(l){st.pairs=st.pairs||[];const s=saved(l);if(s)st.pairs=st.pairs.filter(x=>x!==s);else st.pairs=[{id:'o'+Date.now(),t:l.t,p:l.p,f:l.f||null,o:l.o||null},...st.pairs];await save();return!s}
 function card(k,today,l,n){
-  const t=by(l.t),p=by(l.p),worn=st.worn[today],is=worn&&worn.t===l.t&&worn.p===l.p,pic=el('canvas',{role:'img','aria-label':`You wearing ${t.name} with ${p.name}`});
-  draw(pic,l).catch(()=>toast('Could not draw this look'));pic.onclick=()=>zoom(pic);
+  const t=by(l.t),p=by(l.p),o=l.o&&by(l.o),is=same(st.worn[today],l),pic=el('canvas',{role:'img','aria-label':`You wearing ${worn(l).map(x=>x[1].name).join(', ')}`});
+  draw(pic,l).catch(()=>toast('Could not draw this look'));pic.onclick=()=>post(l,`Look ${n+1}`);
   const wear=el('button',{className:'main',textContent:is?'Wearing this today':'Wear this',onclick(){if(is)delete st.worn[today];else st.worn[today]={...l};save();show()}});
-  const swap=el('button',{textContent:'Swap',onclick(){const b=st.book[k][today],s=(st.skip[today+k]=st.skip[today+k]||[]);s.push(l.t);let nx=pick(k,today,b.filter((_,j)=>j!==n),s);if(!nx){st.skip[today+k]=[l.t];nx=pick(k,today,b.filter((_,j)=>j!==n),[l.t])}if(!nx)return toast('No other match right now');b[n]=nx;save();const x=$('.row').scrollLeft;show();$('.row').scrollLeft=x}});
-  const btns=el('div',{className:'btns'},wear,swap,el('button',{textContent:'Save',onclick:()=>share(pic,`fit-${today}-${n+1}`)}));
-  const side=el('div',{className:'side'},el('h2',{textContent:`Look ${n+1}`}),...[t,p].map(i=>el('figure',{},el('img',{src:i.img,alt:''}),el('figcaption',{textContent:i.name}))),el('p',{textContent:'With '+pack.always.join(' and ').toLowerCase()}));
-  return el('article',{className:'look on'},el('div',{className:'duo'},pic,side),el('div',{className:'info'},btns));
+  const again=()=>{save();const x=$('.row').scrollLeft;show();$('.row').scrollLeft=x};
+  const swap=el('button',{textContent:'Swap',onclick(){const b=st.book[k][today],s=(st.skip[today+k]=st.skip[today+k]||[]);s.push(l.t);let nx=pick(k,today,b.filter((_,j)=>j!==n),s);if(!nx){st.skip[today+k]=[l.t];nx=pick(k,today,b.filter((_,j)=>j!==n),[l.t])}if(!nx)return toast('No other match right now');b[n]=nx;again()}});
+  const layer=el('button',{textContent:o?'Layer':'+ Layer',onclick:()=>choose('o',id=>{if(id)l.o=id;else delete l.o;again()},l)});
+  return el('article',{className:'look on'},pic,el('div',{className:'info'},thumbs(l),el('div',{className:'btns'},wear,layer,swap)));
 }
-function zoom(c,note,...more){const d=el('dialog',{className:'zoom','aria-label':'Full look'}),i=el('img',{src:c.toDataURL('image/jpeg',.92),alt:'Full look'});d.append(i);if(note)d.append(el('p',{textContent:note}));d.append(el('div',{className:'btns'},...more,el('button',{className:'main',textContent:'Close',onclick:()=>d.close()})));d.onclose=()=>d.remove();i.onclick=()=>d.close();document.body.append(d);d.showModal()}
-const TYPES=[['tee','Tees'],['shirt','Shirts'],['hoodie','Hoodies'],['pants','Pants'],['shoes','Footwear']],KINDS=[['tee','Tee'],['shirt','Shirt or polo'],['hoodie','Hoodie or sweater'],['pants','Pants'],['shorts','Shorts'],['shoes','Footwear']];
+// the try-on, shown like a post: photo edge to edge, tap it to see what each piece is
+const SPOT={o:[37,34],t:[47,27],p:[44,62],f:[36,87]};
+async function post(l,title){
+  const c=el('canvas',{role:'img','aria-label':'You wearing '+worn(l).map(x=>x[1].name).join(', ')});try{await draw(c,l)}catch(e){return toast('Could not draw this look')}
+  const base=await load(pack.base),face=el('canvas',{width:96,height:96,className:'face','aria-hidden':'true'}),sq=base.naturalWidth*.21;
+  face.getContext('2d').drawImage(base,...(pack.version>=3?[base.naturalWidth*.4,base.naturalHeight*.055]:[base.naturalWidth*.38,0]),sq,sq,0,0,96,96);
+  const btn=(n,label,f)=>{const b=el('button',{type:'button',className:'ic','aria-label':label,onclick:()=>f(b)});b.append(icon(n));return b};
+  const tags=worn(l).filter(([k,i])=>k!=='f'||i.photo).map(([k,i])=>{const e=el('span',{className:'tag '+k,textContent:i.name});e.style.left=(l.o&&k==='t'?52:SPOT[k][0])+'%';e.style.top=(l.o&&k==='t'?46:SPOT[k][1])+'%';return e});
+  const frame=el('div',{className:'frame'},c,...tags),flip=()=>frame.classList.toggle('tags');frame.onclick=flip;
+  const book=btn('save','Save outfit',async b=>{const on=await keep(l);b.setAttribute('aria-pressed',String(on));if(tab==='pair')show();toast(on?'Saved in Outfits':'Removed from Outfits')});book.setAttribute('aria-pressed',String(!!saved(l)));
+  const f=l.f&&by(l.f),d=el('dialog',{className:'post','aria-label':'Your outfit'},
+    el('div',{className:'by'},face,el('div',{},el('b',{textContent:title||'My outfit'}),el('span',{textContent:new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'})})),btn('close','Close',()=>d.close())),
+    frame,el('div',{className:'tools'},btn('share','Share or save picture',()=>share(c,'outfit')),btn('tag','Show what I am wearing',flip),el('i'),book),
+    thumbs(l));
+  if(f&&!f.photo)d.append(el('p',{textContent:'The picture keeps the sneakers from your photo.'}));
+  d.onclose=()=>d.remove();document.body.append(d);d.showModal();
+}
+const TYPES=[['tee','Tees'],['shirt','Shirts'],['hoodie','Hoodies'],['jacket','Jackets'],['pants','Pants'],['shoes','Footwear']],KINDS=[['tee','Tee'],['shirt','Shirt or polo'],['hoodie','Hoodie or sweater'],['jacket','Jacket'],['pants','Pants'],['shorts','Shorts'],['shoes','Footwear']];
 const TONES={dark:'black or dark grey',light:'white or light',blue:'blue',green:'green',red:'red or pink',yellow:'yellow',earth:'brown or beige',mixed:'many colours'};
 const PANTS={dark:'black',grey:'grey',indigo:'dark blue jeans','mid jeans':'blue jeans','light jeans':'light blue jeans',navy:'navy',olive:'olive or green',beige:'beige',brown:'brown',white:'white or cream'};
 const pantTone={blue:'mid jeans',green:'olive',earth:'beige',light:'white'};
@@ -93,7 +118,7 @@ function editor(i,preset,added){
   const pics=el('div',{className:'btns'},el('label',{className:'file'},i?'New photo':'Choose or take a photo',file));
   const redo=el('button',{type:'button',className:'wide',textContent:'Still wrinkled? Redraw it with AI',async onclick(){if(!raw&&!i)return toast('Choose a photo first');redraw(raw||await load(i.img),src=>use(src,0))}});
   if(i&&i.id[0]==='a')pics.append(el('button',{type:'button',textContent:'Clean up picture',onclick:()=>use(i.img)}));
-  const tip2=el('p'),hint=()=>{tip2.textContent=i&&i.layer?'With a new photo, this item is shown as a picture only and no longer on you.':kind.value==='shoes'?'Put both shoes close together on a plain background of a different colour.':'Lay the item flat, sleeves away from the body, on a plain background of a different colour. Photograph it from straight above.'};hint();
+  const tip2=el('p'),hint=()=>{tip2.textContent=i&&(i.layer||i.outer||i.photo)?'With a new photo, this item is shown as a picture only and no longer on you.':kind.value==='shoes'?'Put both shoes close together on a plain background of a different colour.':'Lay the item flat, sleeves away from the body, on a plain background of a different colour. Photograph it from straight above.'};hint();
   const form=el('form',{},spot,pics,redo,tip2,
     el('label',{className:'field'},'Name',name),el('label',{className:'field'},'Type',kind),el('label',{className:'field'},'Colour',tone),el('button',{className:'main',type:'submit',textContent:i?'Save changes':'Add to catalog'}));
   const d=sheet(i?'Update item':'Add an item',form);
@@ -101,7 +126,7 @@ function editor(i,preset,added){
     const n=name.value.trim();if(!n)return toast('Give the item a name');
     const v={name:n,kind:isPants(kind.value)?'pants':kind.value,short:kind.value==='shorts',tone:tone.value};if(s)v.img=s.picture();
     // the on-you version was made from the old picture and only fits the old type
-    if(i&&(s||v.kind!==i.kind||v.short!==!!i.short))v.layer=v.photo=null;
+    if(i&&(s||v.kind!==i.kind||v.short!==!!i.short))v.layer=v.outer=v.photo=null;
     const old={added:st.added,edits:st.edits};
     const id='a'+Date.now();if(!i)st.added=[...st.added,{id,...v}];else if(i.id[0]==='a')st.added=st.added.map(x=>x.id===i.id?{...x,...v}:x);else st.edits={...st.edits,[i.id]:{...st.edits[i.id],...v}};
     try{await save()}catch(x){Object.assign(st,old);return toast('No storage left on this phone')}
@@ -156,35 +181,37 @@ function clothes(){
   g.place();
 }
 // ---- outfits: pick a top and a bottom, try the pair on, keep it
-const SLOTS=[['t','Top',['tee','shirt','hoodie']],['p','Bottom',['pants']],['f','Footwear',['shoes']]];
-let topKind='tee';
-function choose(slot){
-  const[key,label,kinds]=SLOTS.find(s=>s[0]===slot),set=async id=>{st.sel[key]=id;await save()};
-  if(key==='f'&&!all().some(i=>i.kind==='shoes'))return editor(null,'shoes',set);
-  const box=el('div'),d=sheet('Pick '+label.toLowerCase(),box);
-  const fill=()=>{const k=kinds.length>1?topKind:kinds[0],rows=Math.max(2,Math.min(3,Math.floor((innerHeight*.88-(kinds.length>1?230:170))/144)));
-    const g=pager(all().filter(i=>i.kind===k),rows,0,()=>{},i=>cellOf(i,key!=='f'&&(i.layer||i.photo)&&'Try-on',async()=>{await set(i.id);d.close();show()}),'Nothing here yet. Add items in the Clothes tab.');
-    box.replaceChildren(...(kinds.length>1?[chips(TYPES.filter(t=>kinds.includes(t[0])),k,v=>{topKind=v;fill()})]:[]),g.strip,g.bar);if(key==='f'){const add=el('button',{className:'wide',textContent:'+ Add footwear',onclick(){d.close();editor(null,'shoes',set)}});box.append(add);if(st.sel.f)box.append(el('button',{className:'wide',textContent:'No footwear',async onclick(){await set(null);d.close();show()}}))}
+const SLOTS=[['o','Layer',['jacket','shirt']],['t','Top',['tee','shirt','hoodie']],['p','Bottom',['pants']],['f','Footwear',['shoes']]];
+const kindOf={o:'jacket',t:'tee'},wears=(k,i)=>k==='o'?!!i.outer:!!(i.layer||i.photo);
+// picks one item for a slot; `put` receives the id, or null for "nothing here". `l` is what it will be worn with.
+function choose(slot,put,l){
+  const[key,label,kinds]=SLOTS.find(s=>s[0]===slot);l=l||st.sel;put=put||(async id=>{st.sel[key]=id;await save();show()});
+  if(key==='f'&&!all().some(i=>i.kind==='shoes'))return editor(null,'shoes',put);
+  const box=el('div'),d=sheet('Pick '+(key==='o'?'a layer':label.toLowerCase()),box),many=kinds.length>1;
+  const fill=()=>{const k=many?kindOf[key]:kinds[0],rows=Math.max(2,Math.min(3,Math.floor((innerHeight*.88-(many?230:170))/144)));
+    // a layer opens at the front, so items that cannot be opened are left out, and nothing is worn over itself
+    const list=all().filter(i=>i.kind===k&&(key!=='o'||(i.outer||i.id[0]==='a')&&i.id!==l.t)&&(key!=='t'||i.id!==l.o));
+    const g=pager(list,rows,0,()=>{},i=>cellOf(i,key!=='f'&&wears(key,i)&&'Try-on',async()=>{d.close();await put(i.id)}),'Nothing here yet. Add items in the Clothes tab.');
+    box.replaceChildren(...(many?[chips(TYPES.filter(t=>kinds.includes(t[0])),k,v=>{kindOf[key]=v;fill()})]:[]),g.strip,g.bar);
+    if(key==='f')box.append(el('button',{className:'wide',textContent:'+ Add footwear',onclick(){d.close();editor(null,'shoes',put)}}));
+    if((key==='f'||key==='o')&&l[key])box.append(el('button',{className:'wide',textContent:key==='o'?'No layer':'No footwear',async onclick(){d.close();await put(null)}}));
     g.place()};
   fill();
 }
-async function tryOn(l){
-  const t=by(l.t),p=by(l.p);if(!canTry(t,p)){const no=[t,p].filter(i=>!(i.layer||i.photo)).map(i=>i.name).join(' and ');return toast(`${no} cannot be shown on you yet. Pick items marked Try-on.`)}
-  const c=el('canvas');try{await draw(c,l)}catch(e){return toast('Could not draw this look')}
-  zoom(c,l.f&&by(l.f)?'Your photo keeps the white sneakers. Other footwear is shown as a picture only.':'',el('button',{textContent:'Save picture',onclick:()=>share(c,'outfit')}));
-}
+const missing=(t,p,o)=>[...[t,p].filter(i=>!(i.layer||i.photo)),...(o&&!o.outer?[o]:[])].map(i=>i.name).join(' and ');
+function tryOn(l){const t=by(l.t),p=by(l.p),o=l.o&&by(l.o);return canTry(t,p,o)?post(l):toast(`${missing(t,p,o)} cannot be shown on you yet. Pick items marked Try-on.`)}
 function outfits(){
   st.sel=st.sel||{};st.pairs=st.pairs||[];const box=el('div',{className:'closet'}),got=k=>st.sel[k]&&by(st.sel[k]);
-  box.append(el('div',{className:'slots'},...SLOTS.map(([k,n])=>{const i=got(k),b=el('button',{className:'slot',onclick:()=>choose(k)},i?el('img',{src:i.img,alt:''}):el('i',{textContent:'+'}),el('b',{textContent:n}),el('span',{textContent:i?i.name:k==='f'?'Optional':'Tap to pick'}));return b})));
-  const t=got('t'),p=got('p'),ready=t&&p,l=()=>({t:t.id,p:p.id,f:got('f')?st.sel.f:null});
+  box.append(el('div',{className:'slots'},...SLOTS.map(([k,n])=>{const i=got(k),b=el('button',{className:'slot',onclick:()=>choose(k)},i?el('img',{src:i.img,alt:''}):el('i',{textContent:'+'}),el('div',{},el('b',{textContent:n}),el('span',{textContent:i?i.name:k==='f'||k==='o'?'Optional':'Tap to pick'})));return b})));
+  const t=got('t'),p=got('p'),o=got('o'),ready=t&&p,l=()=>({t:t.id,p:p.id,f:got('f')?st.sel.f:null,o:o?st.sel.o:null});
   const need=f=>()=>ready?f():toast('Pick a top and a bottom first');
-  box.append(el('div',{className:'btns'},el('button',{className:'main',textContent:'Try on me',onclick:need(()=>tryOn(l()))}),el('button',{textContent:'Save pair',onclick:need(async()=>{const n=l();if(st.pairs.some(x=>x.t===n.t&&x.p===n.p&&(x.f||null)===n.f))return toast('This pair is already saved');st.pairs=[{id:'o'+Date.now(),...n},...st.pairs];await save();show();toast('Pair saved')})})));
-  if(ready&&!canTry(t,p))box.append(el('p',{className:'hint',textContent:`${[t,p].filter(i=>!(i.layer||i.photo)).map(i=>i.name).join(' and ')} cannot be shown on you yet. You can still save the pair.`}));
-  const pairs=st.pairs.filter(x=>by(x.t)&&by(x.p));box.append(el('h2',{textContent:`Saved pairs (${pairs.length})`}));
-  if(!pairs.length)box.append(el('p',{className:'hint',textContent:'Pairs you save appear here.'}));
-  else box.append(el('div',{className:'row saved'},...pairs.map(x=>{const f=x.f&&by(x.f),T=by(x.t),P=by(x.p);let sure=0;
-    const del=el('button',{className:'danger',textContent:'Delete',async onclick(){if(!sure){sure=1;del.textContent='Sure?';setTimeout(()=>{sure=0;del.textContent='Delete'},3e3);return}st.pairs=st.pairs.filter(y=>y.id!==x.id);await save();show();toast('Pair deleted')}});
-    return el('article',{className:'pairc'},el('div',{className:'flat'},...[T,P,f].filter(Boolean).map(i=>el('img',{src:i.img,alt:''}))),el('p',{textContent:[T,P,f].filter(Boolean).map(i=>i.name).join(' + ')}),el('div',{className:'btns'},el('button',{className:'main',textContent:'Try on',disabled:!canTry(T,P),onclick:()=>tryOn(x)}),del))})));
+  box.append(el('div',{className:'btns'},el('button',{className:'main',textContent:'Try on me',onclick:need(()=>tryOn(l()))}),el('button',{textContent:'Save outfit',onclick:need(async()=>{const n=l();if(saved(n))return toast('This outfit is already saved');await keep(n);show();toast('Outfit saved')})})));
+  if(ready&&!canTry(t,p,o))box.append(el('p',{className:'hint',textContent:`${missing(t,p,o)} cannot be shown on you yet. You can still save the outfit.`}));
+  const pairs=st.pairs.filter(x=>by(x.t)&&by(x.p));box.append(el('h2',{textContent:`Saved outfits (${pairs.length})`}));
+  if(!pairs.length)box.append(el('p',{className:'hint',textContent:'Outfits you save appear here.'}));
+  else box.append(el('div',{className:'row saved'},...pairs.map(x=>{const f=x.f&&by(x.f),T=by(x.t),P=by(x.p),O=x.o&&by(x.o);let sure=0;
+    const del=el('button',{className:'danger',textContent:'Delete',async onclick(){if(!sure){sure=1;del.textContent='Sure?';setTimeout(()=>{sure=0;del.textContent='Delete'},3e3);return}st.pairs=st.pairs.filter(y=>y.id!==x.id);await save();show();toast('Outfit deleted')}});
+    return el('article',{className:'pairc'},el('div',{className:'flat'},...[O,T,P,f].filter(Boolean).map(i=>el('img',{src:i.img,alt:''}))),el('p',{textContent:[O,T,P,f].filter(Boolean).map(i=>i.name).join(' + ')}),el('div',{className:'btns'},el('button',{className:'main',textContent:'Try on',disabled:!canTry(T,P,O),onclick:()=>tryOn(x)}),del))})));
   main.replaceChildren(box);
 }
 function picker(text){
@@ -195,7 +222,7 @@ function picker(text){
 function setup(){
   const home=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
   const ol=el('ol');if(!home)ol.append(el('li',{textContent:'In Safari, tap Share, then Add to Home Screen, and open Daily Fit from there. Do this first, because the icon keeps its own storage.'}));
-  ol.append(el('li',{textContent:'Tap the button below and choose my-wardrobe.json.'}));
+  ol.append(el('li',{textContent:'Tap the button below and choose your wardrobe file.'}));
   return el('section',{className:'setup'},el('h2',{textContent:'Set up once'}),ol,picker('Choose wardrobe file'),el('p',{textContent:'Your photo and clothes stay on this phone. Nothing is uploaded.'}));
 }
 function show(){
@@ -204,7 +231,7 @@ function show(){
   $('#title').textContent={today:'Today on you',pair:'Your outfits',clothes:'Your clothes'}[tab];
   document.querySelectorAll('nav button').forEach(b=>b.dataset.tab===tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
   if(tab==='clothes')return clothes();if(tab==='pair')return outfits();
-  const l=looks(tab,today),old=!(pack.version>=2)?el('div',{className:'setup'},el('h2',{textContent:'New wardrobe file'}),el('p',{textContent:'It fixes how your pants look on you and adds try-on for your shirts. Your changes are kept.'}),picker('Choose the new file')):'';main.replaceChildren(old,l.length?el('div',{className:'row'},...l.map((x,n)=>card(tab,today,x,n))):el('div',{className:'pad'},el('p',{textContent:'Nothing left to suggest. Bring some items back in the Clothes tab.'})));
+  const l=looks(tab,today),old=!(pack.version>=3)?el('div',{className:'setup'},el('h2',{textContent:'New wardrobe file'}),el('p',{textContent:'It puts every outfit on your new photo, makes the jacket optional and adds your sneakers. Your changes are kept.'}),picker('Choose the new file')):'';main.replaceChildren(old,l.length?el('div',{className:'row'},...l.map((x,n)=>card(tab,today,x,n))):el('div',{className:'pad'},el('p',{textContent:'Nothing left to suggest. Bring some items back in the Clothes tab.'})));
 }
 $('#nav').onclick=e=>{const t=e.target.dataset.tab;if(t){tab=t;page=0;show();scrollTo(0,0)}};
 let wide=innerWidth;addEventListener('resize',()=>{if(innerWidth!==wide){wide=innerWidth;if(pack&&tab==='clothes'&&!$('dialog[open]')){page=0;show()}}});
