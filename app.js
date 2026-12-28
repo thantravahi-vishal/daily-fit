@@ -26,17 +26,28 @@ function order(items,book,today,part){
 }
 const canTry=(t,p,o)=>!!(t&&p&&t.layer&&(p.layer||p.photo)&&(!o||o.outer&&o.id!==t.id));
 const pools=()=>{const on=all().filter(i=>!st.off[i.id]);return[on.filter(i=>['tee','shirt','hoodie'].includes(i.kind)&&i.layer),on.filter(i=>i.kind==='pants'&&(i.layer||i.photo))]};
+const loved=()=>(st.pairs||[]).filter(x=>x.fav).map(x=>({id:x.id,t:by(x.t),p:by(x.p),o:x.o?by(x.o):null,raw:x})).filter(f=>f.t&&f.p&&(!f.raw.o||f.o)&&canTry(f.t,f.p,f.o));
+// every outfit shown in the last 7 days, swapped-out ones included
+function recent(today){const m=new Map();for(const[d,ls]of[...Object.entries(st.book.today),...Object.entries(st.passed||{})])for(const l of ls){const ago=daysAgo(d,today);if(ago>=0&&ago<7&&(ago||(st.passed||{})[d]===ls))m.set(lookKey(l)+d,{l,ago})}return[...m.values()].sort((a,b)=>a.ago-b.ago)}
 function pick(k,today,have,skip=[]){
+  const favs=loved();
+  if(favs.length){
+    const on=all().filter(i=>!st.off[i.id]),[tops,pants]=pools(),hearts=new Set(favs.map(f=>f.id));
+    const passed=(st.pairs||[]).filter(x=>x.id[0]==='s'&&!hearts.has(x.id)).map(x=>({t:by(x.t),p:by(x.p),o:x.o?by(x.o):null})).filter(x=>x.t&&x.p);
+    const l=style({tops,pants,layers:favs.some(f=>f.o)?on.filter(i=>i.outer):[],favs,passed,recent:recent(today),have,seed:today+have.length+skip.length});if(l)return l;
+  }
   const book=st.book[k],[tops,pants]=pools(k),T=order(tops,book,today,'t'),P=order(pants,book,today,'p');
-  const usedT=new Set([...have.map(l=>l.t),...skip]),usedP=new Set(have.map(l=>l.p));
+  const usedT=new Set([...have,...skip].map(l=>l.t)),usedP=new Set(have.map(l=>l.p));
   for(const strict of[1,0])for(const t of T){if(usedT.has(t.id))continue;const p=P.find(p=>goes(t,p)&&(!strict||!usedP.has(p.id)));if(p)return{t:t.id,p:p.id}}
   return null;
 }
 function looks(k,today){
   const b=st.book[k],[tops,pants]=pools(k);let l=(b[today]||[]).filter(x=>tops.some(i=>i.id===x.t)&&pants.some(i=>i.id===x.p));
-  while(l.length<3){const n=pick(k,today,l);if(!n)break;l.push(n)}
+  // the first time there are favourites, today's outfits are styled again
+  if(!st.taste&&loved().length){st.taste=today;st.passed={...st.passed,[today]:[...((st.passed||{})[today]||[]),...l.filter(x=>!same(x,st.worn[today]))]};l=l.filter(x=>same(x,st.worn[today]))}
+  while(l.length<3){const n=pick(k,today,l,(st.passed||{})[today]);if(!n)break;l.push(n)}
   for(const x of l)if(x.o&&!(by(x.o)&&by(x.o).outer&&!st.off[x.o]))delete x.o;
-  b[today]=l;for(const d of Object.keys(b))if(daysAgo(d,today)>60)delete b[d];
+  b[today]=l;for(const m of[b,st.passed||{}])for(const d of Object.keys(m))if(daysAgo(d,today)>60)delete m[d];
   save();return l;
 }
 const imgs={};
@@ -63,9 +74,10 @@ function card(k,today,l,n){
   draw(pic,l).catch(()=>toast('Could not draw this look'));pic.onclick=()=>post(l,`Look ${n+1}`);
   const wear=el('button',{className:'main',textContent:is?'Wearing this today':'Wear this',onclick(){if(is)delete st.worn[today];else st.worn[today]={...l};save();show()}});
   const again=()=>{save();const x=$('.row').scrollLeft;show();$('.row').scrollLeft=x};
-  const swap=el('button',{textContent:'Swap',onclick(){const b=st.book[k][today],s=(st.skip[today+k]=st.skip[today+k]||[]);s.push(l.t);let nx=pick(k,today,b.filter((_,j)=>j!==n),s);if(!nx){st.skip[today+k]=[l.t];nx=pick(k,today,b.filter((_,j)=>j!==n),[l.t])}if(!nx)return toast('No other match right now');b[n]=nx;again()}});
+  const swap=el('button',{textContent:'Swap',onclick(){const b=st.book[k][today],gone=(st.passed=st.passed||{})[today]=st.passed[today]||[];gone.push({...l});const nx=pick(k,today,b.filter((_,j)=>j!==n),gone);if(!nx)return toast('No other match right now');b[n]=nx;again()}});
   const layer=el('button',{textContent:o?'Layer':'+ Layer',onclick:()=>choose('o',id=>{if(id)l.o=id;else delete l.o;again()},l)});
-  return el('article',{className:'look on'},pic,el('div',{className:'info'},thumbs(l),el('div',{className:'btns'},wear,layer,swap)));
+  const f=l.like&&(st.pairs||[]).find(x=>x.id===l.like);
+  return el('article',{className:'look on'},pic,el('div',{className:'info'},...(f?[el('p',{className:'like',textContent:'In the style of '+(f.name||by(f.t)&&by(f.t).name||'your favourite')})]:[]),thumbs(l),el('div',{className:'btns'},wear,layer,swap)));
 }
 // the try-on, shown like a post: photo edge to edge, tap it to see what each piece is
 const SPOT={o:[37,34],t:[47,27],p:[44,62],f:[36,87]};
