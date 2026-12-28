@@ -15,10 +15,10 @@ const Clean=(()=>{
     return o}
   const blur=(a,w,h,s)=>{const r=Math.max(1,Math.round(s*.95));return box(box(box(a,w,h,r),w,h,r),w,h,r)};
   const canvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
-  function biggest(m,w,h){ // drop stray blobs
-    const l=new Int32Array(w*h),q=new Int32Array(w*h);let best=0,bn=0,id=0;
-    for(let i=0;i<w*h;i++)if(m[i]>.5&&!l[i]){id++;let a=0,b=0;q[b++]=i;l[i]=id;while(a<b){const p=q[a++],x=p%w;for(const n of[x?p-1:-1,x<w-1?p+1:-1,p-w,p+w])if(n>=0&&n<w*h&&m[n]>.5&&!l[n]){l[n]=id;q[b++]=n}}if(b>bn){bn=b;best=id}}
-    return{on:i=>l[i]===best,size:bn}}
+  function biggest(m,w,h){ // drop stray blobs, keep a second one of similar size (the other shoe)
+    const l=new Int32Array(w*h),q=new Int32Array(w*h);let bn=0,id=0;const sz=[0];
+    for(let i=0;i<w*h;i++)if(m[i]>.5&&!l[i]){id++;let a=0,b=0;q[b++]=i;l[i]=id;while(a<b){const p=q[a++],x=p%w;for(const n of[x?p-1:-1,x<w-1?p+1:-1,p-w,p+w])if(n>=0&&n<w*h&&m[n]>.5&&!l[n]){l[n]=id;q[b++]=n}}sz[id]=b;if(b>bn)bn=b}
+    return{on:i=>l[i]>0&&sz[l[i]]>bn*.4,size:bn}}
   async function cut(img,turn=0){
     const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height,s=Math.min(1,900/Math.max(iw,ih)),fw=Math.round(iw*s),fh=Math.round(ih*s),odd=turn%2,w=odd?fh:fw,h=odd?fw:fh;
     const c=canvas(w,h),x=c.getContext('2d',{willReadFrequently:true});x.translate(w/2,h/2);x.rotate(turn*Math.PI/2);x.drawImage(img,-fw/2,-fh/2,fw,fh);
