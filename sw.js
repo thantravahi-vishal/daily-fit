@@ -1,4 +1,4 @@
-const V='dailyfit-10',LIB='dailylib-1',F=['./','index.html','style.css','app.js','looks.js','taste.js','clean.js','manifest.webmanifest','icon-180.png','icon-512.png'];
+const V='dailyfit-11',LIB='dailylib-1',F=['./','index.html','style.css','app.js','looks.js','taste.js','clean.js','manifest.webmanifest','icon-180.png','icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(F.map(f=>new Request(f,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('dailyfit-')&&x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 // the cut-out model is large, so it is fetched on first use and then kept for offline use

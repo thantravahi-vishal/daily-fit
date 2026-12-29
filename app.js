@@ -43,8 +43,8 @@ function pick(k,today,have,skip=[]){
 }
 function looks(k,today){
   const b=st.book[k],[tops,pants]=pools(k);let l=(b[today]||[]).filter(x=>tops.some(i=>i.id===x.t)&&pants.some(i=>i.id===x.p));
-  // the first time there are favourites, today's outfits are styled again
-  if(!st.taste&&loved().length){st.taste=today;st.passed={...st.passed,[today]:[...((st.passed||{})[today]||[]),...l.filter(x=>!same(x,st.worn[today]))]};l=l.filter(x=>same(x,st.worn[today]))}
+  // the first time there are favourites, and once after the styling got better, today's outfits are styled again
+  if(st.taste2!==1&&loved().length){st.taste2=1;st.passed={...st.passed,[today]:[...((st.passed||{})[today]||[]),...l.filter(x=>!same(x,st.worn[today]))]};l=l.filter(x=>same(x,st.worn[today]))}
   while(l.length<3){const n=pick(k,today,l,(st.passed||{})[today]);if(!n)break;l.push(n)}
   for(const x of l)if(x.o&&!(by(x.o)&&by(x.o).outer&&!st.off[x.o]))delete x.o;
   b[today]=l;for(const m of[b,st.passed||{}])for(const d of Object.keys(m))if(daysAgo(d,today)>60)delete m[d];
