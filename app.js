@@ -5,7 +5,7 @@ const el=(t,p={},...k)=>{const e=document.createElement(t);for(const[a,v]of Obje
 const db=new Promise((ok,no)=>{const r=indexedDB.open('dailyfit',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 const kv=async(mode,f)=>{const d=await db;return new Promise((ok,no)=>{const t=d.transaction('kv',mode),q=f(t.objectStore('kv'));t.oncomplete=()=>ok(q.result);t.onerror=()=>no(t.error)})};
 const get=k=>kv('readonly',s=>s.get(k)),set=(k,v)=>kv('readwrite',s=>s.put(v,k));
-const READS=6; // newest wardrobe file version this app understands
+const READS=7; // newest wardrobe file version this app understands
 let pack,st,tab='today',shown='';
 const save=()=>set('state',st);
 const tip=$('#toast');
@@ -57,8 +57,8 @@ const load=src=>imgs[src]||(imgs[src]=new Promise((ok,no)=>{const i=new Image;i.
 async function draw(c,l,width){
   if(mineOf(l)&&await drawMine(c,l,width))return;
   const base=await load(pack.base),x=c.getContext('2d'),k=width?width/base.naturalWidth:1;
-  const o=l.o&&by(l.o),shoes=feetOf(shoesOf(l)),layers=await Promise.all([...(shoes?[shoes]:[]),...[by(l.p),by(l.t)].filter(i=>i.layer).map(i=>[i.layer,i.at]),...(o&&o.outer?[[o.outer,o.outerAt]]:[])].map(async([s,at])=>[await load(s),at]));
-  c.width=Math.round(base.naturalWidth*k);c.height=Math.round(base.naturalHeight*k);x.scale(k,k);x.drawImage(base,0,0);for(const[i,at]of layers)x.drawImage(i,at[0],at[1]);
+  const o=l.o&&by(l.o),shoes=feetOf(shoesOf(l))||(l.f&&feetOf(pack.items.find(i=>i.photo&&i.kind==='shoes'))),shoe_=shoes&&await shoeUnder(shoes,by(l.p)),layers=await Promise.all([...[by(l.p),by(l.t)].filter(i=>i.layer).map(i=>[i.layer,i.at]),...(o&&o.outer?[[o.outer,o.outerAt]]:[])].map(async([s,at])=>[await load(s),at]));
+  c.width=Math.round(base.naturalWidth*k);c.height=Math.round(base.naturalHeight*k);x.scale(k,k);x.drawImage(base,0,0);if(shoe_)x.drawImage(shoe_,...shoes[1]);for(const[i,at]of layers)x.drawImage(i,at[0],at[1]);
 }
 const share=(c,name)=>c.toBlob(async b=>{const f=new File([b],name+'.jpg',{type:'image/jpeg'});if(navigator.canShare&&navigator.canShare({files:[f]}))try{await navigator.share({files:[f]})}catch(e){}else{const a=el('a',{href:URL.createObjectURL(b),download:f.name});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5e3)}},'image/jpeg',.92);
 const same=(a,b)=>a&&b&&a.t===b.t&&a.p===b.p&&(a.o||null)===(b.o||null);
@@ -100,7 +100,7 @@ async function post(first,title,list){
     const f=l.f&&by(l.f),day=new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'});
     d.replaceChildren(el('div',{className:'by'},face,el('div',{},el('b',{textContent:l.name||title||'My outfit'}),el('span',{textContent:list?`${at+1} of ${list.length}`:day})),btn('close','Close',()=>d.close())),
       frame,el('div',{className:'tools'},heart,btn('share','Share or save picture',()=>share(c,'outfit')),btn('tag','Show what I am wearing',flip),el('i'),book),
-      thumbs(l),el('div',{className:'btns own'},...(had?[el('button',{type:'button',textContent:own?'Show my usual photo':'Show my own photo',async onclick(){st.mine={...st.mine,[outfitKey(l)]:own?0:1};await save();again()}})]:[]),el('button',{type:'button',textContent:had?'Try another photo':'Try on my own photo',onclick:()=>myPhoto(l,again)})),...(f&&!f.photo&&!feetOf(f)?[barefoot()?el('button',{className:'wide',textContent:'Put these shoes on my feet',onclick(){d.close();fitShoes(f)}}):el('p',{textContent:'The picture keeps the sneakers from your photo.'})]:[]));
+      thumbs(l),el('div',{className:'btns own'},...(had?[el('button',{type:'button',textContent:own?'Show my usual photo':'Show my own photo',async onclick(){st.mine={...st.mine,[outfitKey(l)]:own?0:1};await save();again()}})]:[]),el('button',{type:'button',textContent:had?'Try another photo':'Try on my own photo',onclick:()=>myPhoto(l,again)})),...(f&&!f.photo&&!feetOf(f)?[el('p',{textContent:'These shoes are not fitted to your feet yet, so the picture keeps your white sneakers.'})]:[]));
     return true;
   }
   let busy=false;const go=async n=>{if(busy)return;busy=true;at=(at+n+list.length)%list.length;await fill(list[at]);busy=false};
@@ -145,7 +145,6 @@ function editor(i,preset,added){
   file.onchange=async()=>{if(file.files[0])use(await fileUrl(file.files[0]))};
   const pics=el('div',{className:'btns'},el('label',{className:'file'},i?'New photo':'Choose or take a photo',file));
   const redo=el('button',{type:'button',className:'wide',textContent:'Still wrinkled? Redraw it with AI',async onclick(){if(!raw&&!i)return toast('Choose a photo first');redraw(raw||await load(i.img),src=>use(src,0))}});
-  if(i&&i.kind==='shoes'&&!i.photo&&barefoot())pics.append(el('button',{type:'button',textContent:feetOf(i)?'Adjust on my feet':'Put on my feet',onclick(){d.close();fitShoes(i)}}));
   if(i&&i.id[0]==='a')pics.append(el('button',{type:'button',textContent:'Clean up picture',onclick:()=>use(i.img)}));
   const tip2=el('p'),hint=()=>{tip2.textContent=i&&(i.layer||i.outer||i.photo)?'With a new photo, this item is shown as a picture only and no longer on you.':kind.value==='shoes'?'Put both shoes close together on a plain background of a different colour.':'Lay the item flat, sleeves away from the body, on a plain background of a different colour. Photograph it from straight above.'};hint();
   const form=el('form',{},spot,pics,redo,tip2,
@@ -160,7 +159,7 @@ function editor(i,preset,added){
     const old={added:st.added,edits:st.edits};
     const id='a'+Date.now();if(!i)st.added=[...st.added,{id,...v}];else if(i.id[0]==='a')st.added=st.added.map(x=>x.id===i.id?{...x,...v}:x);else st.edits={...st.edits,[i.id]:{...st.edits[i.id],...v}};
     try{await save()}catch(x){Object.assign(st,old);return toast('No storage left on this phone')}
-    if(type!==v.kind||!i){type=v.kind;page=i?0:1e3}d.close();if(v.kind==='shoes')await readShoes();if(added)added(id);show();toast(i?'Item updated':'Added to your catalog');if(v.kind==='shoes'&&barefoot()&&!added){const n=by(i?i.id:id);if(n&&!n.photo&&!feetOf(n))fitShoes(n)}};
+    if(type!==v.kind||!i){type=v.kind;page=i?0:1e3}d.close();if(v.kind==='shoes')await readShoes();if(added)added(id);show();toast(i?'Item updated':'Added to your catalog')};
 }
 // The phone can only soften creases. Redrawing a crumpled garment needs an image AI, so this hands the photo
 // to an app the person chooses and takes the finished picture back. Nothing is sent without their tap.
@@ -293,7 +292,7 @@ function show(){
   document.querySelectorAll('nav button').forEach(b=>b.dataset.tab===tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
   seed();adoptShoes();
   if(tab==='clothes')return clothes();if(tab==='pair')return outfits();
-  const l=looks(tab,today),old=!(pack.version>=6)?el('div',{className:'setup'},el('h2',{textContent:'New wardrobe file'}),el('p',{textContent:'It has your new barefoot photo, and your own shoes on your feet, cut out cleanly. Your outfits, favourites and changes are kept.'}),picker('Choose the new file')):'';main.replaceChildren(old,l.length?el('div',{className:'row'},...l.map((x,n)=>card(tab,today,x,n))):el('div',{className:'pad'},el('p',{textContent:'Nothing left to suggest. Bring some items back in the Clothes tab.'})));
+  const l=looks(tab,today),old=!(pack.version>=7)?el('div',{className:'setup'},el('h2',{textContent:'New wardrobe file'}),el('p',{textContent:'Your shoes are rebuilt so they sit on your feet like real ones, and the trouser hems are clean. Your outfits, favourites and changes are kept.'}),picker('Choose the new file')):'';main.replaceChildren(old,l.length?el('div',{className:'row'},...l.map((x,n)=>card(tab,today,x,n))):el('div',{className:'pad'},el('p',{textContent:'Nothing left to suggest. Bring some items back in the Clothes tab.'})));
 }
 $('#nav').onclick=e=>{const t=e.target.dataset.tab;if(t){tab=t;page=fitPage=0;view='';show();scrollTo(0,0)}};
 let wide=innerWidth;addEventListener('resize',()=>{if(innerWidth!==wide){wide=innerWidth;if(pack&&tab!=='today'&&!$('dialog[open]')){page=fitPage=0;show()}}});
