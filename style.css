@@ -48,3 +48,5 @@ form p,.studio p{margin:0;font-size:14px;color:var(--mute)}
 .fit .heart{position:absolute;top:0;right:0;width:44px;min-height:44px;color:#fff;background:none}.fit .heart svg{filter:drop-shadow(0 1px 3px rgba(0,0,0,.65))}.heart[aria-pressed=true]{color:#f0344a}.fit .heart[aria-pressed=true]{color:#f0344a}
 .frame .ic{position:absolute;top:50%;margin-top:-23px;color:#fff}.frame .ic svg{filter:drop-shadow(0 1px 3px rgba(0,0,0,.7))}.frame [aria-label^=Prev]{left:0}.frame [aria-label^=Next]{right:0}
 .fw{margin:0;font-size:13px;color:var(--mute)}.like{margin:0;font-size:13px;color:var(--mute)}.like::before{content:'\2665  ';color:#f0344a}
+.inset{position:absolute;left:8px;bottom:38px;width:38%;aspect-ratio:1;object-fit:cover;border-radius:10px;border:2px solid #fff;background:#f4f4f4;box-shadow:0 1px 5px rgba(0,0,0,.35)}.frame .inset{left:14px;bottom:14px;width:24%;border-radius:14px}
+.pager .again{width:auto;font-size:14px;padding:0 14px}

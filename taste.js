@@ -62,8 +62,8 @@ function alike(a,b){
 }
 const lookKey=l=>[l.o||'',l.t,l.p].join('|'),heroOf=l=>l.o||l.t;
 // favs, passed: outfits as {t,p,o} items; recent: looks of the last 7 days as {l,ago}; have: today's other looks
-function style({shoes,tops,pants,layers,favs,passed,recent,have,seed}){
-  const seen=new Set(recent.map(x=>lookKey(x.l))),own=new Set(favs.map(f=>lookKey({o:f.o&&f.o.id,t:f.t.id,p:f.p.id})));for(const l of have)seen.add(lookKey(l));
+function style({memo=new Map(),ban=[],firm=false,shoes,tops,pants,layers,favs,passed,recent,have,seed}){
+  const seen=new Set(recent.map(x=>lookKey(x.l))),own=new Set(favs.map(f=>lookKey({o:f.o&&f.o.id,t:f.t.id,p:f.p.id})));for(const l of[...have,...ban])seen.add(lookKey(l));
   const heroes=new Set(recent.map(x=>heroOf(x.l))),usedP=new Set(have.map(l=>l.p)),lastP=new Set(recent.filter(x=>x.ago<=1).map(x=>x.l.p)),anchors=recent.map(x=>x.l.like).filter(Boolean);
   for(const l of have){heroes.add(heroOf(l));if(l.like)anchors.unshift(l.like)}
   // each suggestion follows one favourite, the one followed longest ago comes first
@@ -73,19 +73,21 @@ function style({shoes,tops,pants,layers,favs,passed,recent,have,seed}){
   const by=k=>pants.find(p=>p.id===k),hueP=have.map(l=>by(l.p)).filter(Boolean),hueT=have.map(l=>[...layers,...tops].find(i=>i.id===heroOf(l))).filter(Boolean);
   const base=[];for(const c of all){
     const key=lookKey({o:c.o&&c.o.id,t:c.t.id,p:c.p.id});if(seen.has(key)||own.has(key))continue;
-    base.push({c,key,hero:(c.o||c.t).id,col:colour(c.t,c.p,c.o),foot:shoes(c.t,c.o)});
+    const foot=shoes(c.t,c.o);if(foot<0)continue;           // no shoes for this shirt
+    let m=memo.get(key);if(!m)memo.set(key,m={col:colour(c.t,c.p,c.o)});
+    base.push({c,key,m,hero:(c.o||c.t).id,col:m.col,foot});
   }
   // liked: close to several favourites and not close to what was looked at and left without a heart
   const top3=(c,list)=>{let a=0,b=0,d=0;for(const g of list){const v=alike(c,g);if(v>a){d=b;b=a;a=v}else if(v>b){d=b;b=v}else if(v>d)d=v}const n=Math.min(3,list.length);return n?(a+b+d)/n:0};
-  for(const strict of[3,2,1,0])for(const f of order){
+  for(const strict of firm?[3,2,1]:[3,2,1,0])for(const f of order){
     let best=null,top=-1;
     for(const x of base){
       if(strict&&heroes.has(x.hero)||usedP.has(x.c.p.id)||strict>1&&lastP.has(x.c.p.id))continue;
       if(x.col<[.3,.45,.6,.72][strict])continue;             // only pairings whose colours really work
       const near=alike(x.c,f);if(near<(strict?.62:.4))continue;
       let s=near*1.6+x.col*1.6+rnd(seed+x.key)*.3;if(s+1<=top)continue;
-      if(x.like===undefined)x.like=top3(x.c,favs)-.5*top3(x.c,passed);
-      s+=x.like+x.foot*.4;                                    // a shirt that has shoes to go with it
+      if(x.m.like===undefined)x.m.like=top3(x.c,favs)-.5*top3(x.c,passed);
+      s+=x.m.like+x.foot*.4;                                    // a shirt that has shoes to go with it
       if(hueP.some(p=>close(p,x.c.p)>.55))s-=.35;            // three different looks in a day
       if(hueT.some(t=>close(t,x.c.o||x.c.t)>.55))s-=.35;
       if(s>top){top=s;best=x}
