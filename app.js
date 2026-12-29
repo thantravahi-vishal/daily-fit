@@ -5,7 +5,7 @@ const el=(t,p={},...k)=>{const e=document.createElement(t);for(const[a,v]of Obje
 const db=new Promise((ok,no)=>{const r=indexedDB.open('dailyfit',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 const kv=async(mode,f)=>{const d=await db;return new Promise((ok,no)=>{const t=d.transaction('kv',mode),q=f(t.objectStore('kv'));t.oncomplete=()=>ok(q.result);t.onerror=()=>no(t.error)})};
 const get=k=>kv('readonly',s=>s.get(k)),set=(k,v)=>kv('readwrite',s=>s.put(v,k));
-const READS=4; // newest wardrobe file version this app understands
+const READS=5; // newest wardrobe file version this app understands
 let pack,st,tab='today',shown='';
 const save=()=>set('state',st);
 const tip=$('#toast');
@@ -284,7 +284,7 @@ function show(){
   document.querySelectorAll('nav button').forEach(b=>b.dataset.tab===tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
   seed();
   if(tab==='clothes')return clothes();if(tab==='pair')return outfits();
-  const l=looks(tab,today),old=!(pack.version>=4)?el('div',{className:'setup'},el('h2',{textContent:'New wardrobe file'}),el('p',{textContent:'It has cleaner try-on pictures: smooth clothes, neat hems and no leftovers around your arms. Your outfits, favourites and changes are kept.'}),picker('Choose the new file')):'';main.replaceChildren(old,l.length?el('div',{className:'row'},...l.map((x,n)=>card(tab,today,x,n))):el('div',{className:'pad'},el('p',{textContent:'Nothing left to suggest. Bring some items back in the Clothes tab.'})));
+  const l=looks(tab,today),old=!(pack.version>=5)?el('div',{className:'setup'},el('h2',{textContent:'New wardrobe file'}),el('p',{textContent:'Your trousers now show their exact colour, real fabric and pockets, and fall over your shoes. Your outfits, favourites and changes are kept.'}),picker('Choose the new file')):'';main.replaceChildren(old,l.length?el('div',{className:'row'},...l.map((x,n)=>card(tab,today,x,n))):el('div',{className:'pad'},el('p',{textContent:'Nothing left to suggest. Bring some items back in the Clothes tab.'})));
 }
 $('#nav').onclick=e=>{const t=e.target.dataset.tab;if(t){tab=t;page=fitPage=0;view='';show();scrollTo(0,0)}};
 let wide=innerWidth;addEventListener('resize',()=>{if(innerWidth!==wide){wide=innerWidth;if(pack&&tab!=='today'&&!$('dialog[open]')){page=fitPage=0;show()}}});
