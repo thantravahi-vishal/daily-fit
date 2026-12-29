@@ -34,7 +34,8 @@ function pick(k,today,have,skip=[]){
   if(favs.length){
     const on=all().filter(i=>!st.off[i.id]),[tops,pants]=pools(),hearts=new Set(favs.map(f=>f.id));
     const passed=(st.pairs||[]).filter(x=>x.id[0]==='s'&&!hearts.has(x.id)).map(x=>({t:by(x.t),p:by(x.p),o:x.o?by(x.o):null})).filter(x=>x.t&&x.p);
-    const l=style({tops,pants,layers:favs.some(f=>f.o)?on.filter(i=>i.outer):[],favs,passed,recent:recent(today),have,seed:today+have.length+skip.length});if(l)return l;
+    const rack={},shoes=(t,o)=>{const k=(o||t).id;if(!(k in rack)){const b=bestShoes(t,o,'');rack[k]=b?Math.min(b.s,1):0}return rack[k]};
+    const l=style({shoes,tops,pants,layers:favs.some(f=>f.o)?on.filter(i=>i.outer):[],favs,passed,recent:recent(today),have,seed:today+have.length+skip.length});if(l)return l;
   }
   const book=st.book[k],[tops,pants]=pools(k),T=order(tops,book,today,'t'),P=order(pants,book,today,'p');
   const usedT=new Set([...have,...skip].map(l=>l.t)),usedP=new Set(have.map(l=>l.p));
@@ -47,6 +48,7 @@ function looks(k,today){
   if(st.taste2!==1&&loved().length){st.taste2=1;st.passed={...st.passed,[today]:[...((st.passed||{})[today]||[]),...l.filter(x=>!same(x,st.worn[today]))]};l=l.filter(x=>same(x,st.worn[today]))}
   while(l.length<3){const n=pick(k,today,l,(st.passed||{})[today]);if(!n)break;l.push(n)}
   for(const x of l)if(x.o&&!(by(x.o)&&by(x.o).outer&&!st.off[x.o]))delete x.o;
+  for(const x of l)if(!same(x,st.worn[today]))shoe(x,today);
   b[today]=l;for(const m of[b,st.passed||{}])for(const d of Object.keys(m))if(daysAgo(d,today)>60)delete m[d];
   save();return l;
 }
@@ -77,7 +79,7 @@ function card(k,today,l,n){
   const swap=el('button',{textContent:'Swap',onclick(){const b=st.book[k][today],gone=(st.passed=st.passed||{})[today]=st.passed[today]||[];gone.push({...l});const nx=pick(k,today,b.filter((_,j)=>j!==n),gone);if(!nx)return toast('No other match right now');b[n]=nx;again()}});
   const layer=el('button',{textContent:o?'Layer':'+ Layer',onclick:()=>choose('o',id=>{if(id)l.o=id;else delete l.o;again()},l)});
   const f=l.like&&(st.pairs||[]).find(x=>x.id===l.like);
-  return el('article',{className:'look on'},pic,el('div',{className:'info'},...(f?[el('p',{className:'like',textContent:'In the style of '+(f.name||by(f.t)&&by(f.t).name||'your favourite')})]:[]),thumbs(l),el('div',{className:'btns'},wear,layer,swap)));
+  return el('article',{className:'look on'},pic,el('div',{className:'info'},...(f||l.fw?[el('p',{className:f?'like':'fw',textContent:[f&&'In the style of '+(f.name||by(f.t)&&by(f.t).name||'your favourite'),l.fw&&(f?'':'With ')+(l.fw==='match'?'matching shoes':'contrast shoes')].filter(Boolean).join(' · ')})]:[]),thumbs(l),el('div',{className:'btns'},wear,layer,swap)));
 }
 // the try-on, shown like a post: photo edge to edge, tap it to see what each piece is
 const SPOT={o:[37,34],t:[47,27],p:[44,62],f:[36,87]};
@@ -155,7 +157,7 @@ function editor(i,preset,added){
     const old={added:st.added,edits:st.edits};
     const id='a'+Date.now();if(!i)st.added=[...st.added,{id,...v}];else if(i.id[0]==='a')st.added=st.added.map(x=>x.id===i.id?{...x,...v}:x);else st.edits={...st.edits,[i.id]:{...st.edits[i.id],...v}};
     try{await save()}catch(x){Object.assign(st,old);return toast('No storage left on this phone')}
-    if(type!==v.kind||!i){type=v.kind;page=i?0:1e3}d.close();if(added)added(id);show();toast(i?'Item updated':'Added to your catalog')};
+    if(type!==v.kind||!i){type=v.kind;page=i?0:1e3}d.close();if(v.kind==='shoes')await readShoes();if(added)added(id);show();toast(i?'Item updated':'Added to your catalog')};
 }
 // The phone can only soften creases. Redrawing a crumpled garment needs an image AI, so this hands the photo
 // to an app the person chooses and takes the finished picture back. Nothing is sent without their tap.
@@ -301,5 +303,5 @@ if('serviceWorker'in navigator){
   try{pack=await get('pack');st=Object.assign({off:{},worn:{},added:[],skip:{},book:{today:{}},gone:null,edits:{}},await get('state'))}catch(e){main.textContent='This browser is blocking storage. Turn off private browsing and open the app again.';return}
   if(!st.gone){st.gone={};for(const i of REPEATS)st.gone[i]=1}
   if(!st.polos){for(const id of POLOS)if(st.edits[id]&&st.edits[id].kind==='shirt')delete st.edits[id].kind;st.polos=1}
-  try{show()}catch(e){main.replaceChildren(el('section',{className:'setup'},el('h2',{textContent:'This page could not be opened'}),el('p',{textContent:'Your clothes and changes are still on this phone. Close the app and open it again to get the latest version. If that does not help, load your wardrobe file again.'}),picker('Choose wardrobe file')))}
+  try{show();readShoes().then(c=>{if(c&&tab==='today'&&!$('dialog[open]'))show()}).catch(()=>{})}catch(e){main.replaceChildren(el('section',{className:'setup'},el('h2',{textContent:'This page could not be opened'}),el('p',{textContent:'Your clothes and changes are still on this phone. Close the app and open it again to get the latest version. If that does not help, load your wardrobe file again.'}),picker('Choose wardrobe file')))}
 })();
