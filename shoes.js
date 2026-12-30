@@ -59,10 +59,15 @@ function makePicks(again){
     // no main piece twice while anything else is left
     for(const[rule,firm]of[[match,true],[(t,o)=>contrast(t,o)&&top(t,o)==='none',true],[contrast,true],[match,false],[contrast,false]])while(mine.length<n){
       const l=style({memo,ban,firm,shoes:(t,o)=>rule(t,o)?Math.min(fit(t,o).s,2)-.5:-1,tops,pants,layers,favs,passed,recent:[...list.map(l=>({l,ago:3})),...recent(today)],have:mine,seed:today+round+i.id+mine.length});
-      if(!l)break;const x={...l,o:l.o||null,f:i.photo?null:i.id,name:i.name,id:'k'+round+i.id+mine.length};mine.push(x);list.push(x);
+      if(!l)break;const x={...l,o:l.o||null,f:i.photo?null:i.id,name:(l.o?by(l.o):by(l.t)).name,id:'k'+round+i.id+mine.length};mine.push(x);list.push(x);
     }
     sets.set(i.id,mine);
   }
-  const l=rack.flatMap(i=>sets.get(i.id));
+  const l=[];for(let k=0;k<n;k++)for(const i of rack)if(sets.get(i.id)[k])l.push(sets.get(i.id)[k]);   // the pairs take turns
   st.picks={sig,round,list:l,ban:[...l.map(({t,p,o})=>({t,p,o})),...(old?old.ban:[])].slice(0,90)};save();return l;
+}
+// outfits used to be called after their shoes; they carry the name of the main piece of clothing instead
+function unnameShoes(){
+  const shoes=new Set(all().filter(i=>i.kind==='shoes').map(i=>i.name)),clean=x=>{if(!shoes.has(x.name))return false;const m=(x.o&&by(x.o))||by(x.t);x.name=m?m.name:'';return true};
+  let hit=false;for(const x of[...((st.picks||{}).list||[]),...(st.pairs||[])])if(clean(x))hit=true;if(hit)save();
 }
