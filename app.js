@@ -25,7 +25,8 @@ function order(items,book,today,part){
   return items.map(i=>[last[i.id]?-Math.min(daysAgo(last[i.id],today),60):-99,rnd(today+i.id),i]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2]);
 }
 const canTry=(t,p,o)=>!!(t&&p&&t.layer&&(p.layer||p.photo)&&(!o||o.outer&&o.id!==t.id));
-const pools=()=>{const on=all().filter(i=>!st.off[i.id]);return[on.filter(i=>['tee','shirt','hoodie'].includes(i.kind)&&i.layer),on.filter(i=>i.kind==='pants'&&(i.layer||i.photo))]};
+// what the app suggests from; shorts are only for trips, so they are never suggested (Mix still offers them)
+const pools=()=>{const on=all().filter(i=>!st.off[i.id]);return[on.filter(i=>['tee','shirt','hoodie'].includes(i.kind)&&i.layer),on.filter(i=>i.kind==='pants'&&!i.short&&(i.layer||i.photo))]};
 const loved=()=>(st.pairs||[]).filter(x=>x.fav).map(x=>({id:x.id,t:by(x.t),p:by(x.p),o:x.o?by(x.o):null,raw:x})).filter(f=>f.t&&f.p&&(!f.raw.o||f.o)&&canTry(f.t,f.p,f.o));
 // every outfit shown in the last 7 days, swapped-out ones included
 function recent(today){const m=new Map();for(const[d,ls]of[...Object.entries(st.book.today),...Object.entries(st.passed||{})])for(const l of ls){const ago=daysAgo(d,today);if(ago>=0&&ago<7&&(ago||(st.passed||{})[d]===ls))m.set(lookKey(l)+d,{l,ago})}return[...m.values()].sort((a,b)=>a.ago-b.ago)}
@@ -43,7 +44,7 @@ function pick(k,today,have,skip=[]){
   return null;
 }
 function looks(k,today){
-  const b=st.book[k],[tops,pants]=pools(k);let l=(b[today]||[]).filter(x=>tops.some(i=>i.id===x.t)&&pants.some(i=>i.id===x.p));
+  const b=st.book[k],[tops,pants]=pools(k);let l=(b[today]||[]).filter(x=>same(x,st.worn[today])&&by(x.t)&&by(x.p)||tops.some(i=>i.id===x.t)&&pants.some(i=>i.id===x.p));
   // the first time there are favourites, and once after the styling got better, today's outfits are styled again
   if(st.taste2!==1&&loved().length){st.taste2=1;st.passed={...st.passed,[today]:[...((st.passed||{})[today]||[]),...l.filter(x=>!same(x,st.worn[today]))]};l=l.filter(x=>same(x,st.worn[today]))}
   while(l.length<3){const n=pick(k,today,l,(st.passed||{})[today]);if(!n)break;l.push(n)}
@@ -232,7 +233,8 @@ function tryOn(l){const t=by(l.t),p=by(l.p),o=l.o&&by(l.o);return canTry(t,p,o)?
 let view='',fitPage=0;
 // a pair that is not fitted to the feet yet is shown as a small picture in the corner
 const inset=f=>f&&!f.photo&&!feetOf(f)?[el('img',{className:'inset',src:f.img,alt:''})]:[];
-const VIEWS=()=>{const own=st.pairs.filter(x=>by(x.t)&&by(x.p));return{own,fav:own.filter(x=>x.fav).sort((a,b)=>b.fav-a.fav),picks:shoeRack().some(i=>!i.photo)?makePicks():[]}};
+// ready-made shorts outfits stay hidden unless hearted
+const VIEWS=()=>{const own=st.pairs.filter(x=>by(x.t)&&by(x.p)&&!(x.id[0]==='s'&&!x.fav&&by(x.p).short));return{own,fav:own.filter(x=>x.fav).sort((a,b)=>b.fav-a.fav),picks:shoeRack().some(i=>!i.photo)?makePicks():[]}};
 // saved outfits as pages of pictures; only the pages next to the open one are drawn, so many outfits stay light on the phone
 function gallery(list,none){
   const css=getComputedStyle(document.body),space=innerHeight-parseFloat(css.paddingTop)-parseFloat(css.paddingBottom)-document.querySelector('header').offsetHeight-134;

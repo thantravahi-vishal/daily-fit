@@ -44,7 +44,7 @@ function shoe(l,today){const t=by(l.t),o=l.o&&by(l.o),b=t&&bestShoes(t,o,today+l
 // A set of outfits for every pair: shirts that match it, then shirts that no pair matches and that it contrasts with.
 function makePicks(again){
   const rack=shoeRack().sort((a,b)=>!!a.photo-!!b.photo),sig=rack.map(i=>i.id+((st.shoe||{})[i.id]||{}).sig).join(),old=st.picks;
-  if(old&&old.sig===sig&&!again){const l=old.list.filter(x=>canTry(by(x.t),by(x.p),x.o&&by(x.o))&&by(x.f||'photo-shoes'));if(l.length)return l}
+  if(old&&old.sig===sig&&!again){const l=old.list.filter(x=>!(by(x.p)||{}).short&&canTry(by(x.t),by(x.p),x.o&&by(x.o))&&by(x.f||'photo-shoes'));if(l.length)return l}
   const today=key(),on=all().filter(i=>!st.off[i.id]),[tops,pants]=pools();let favs=loved();
   if(!favs.length)favs=(st.pairs||[]).map(x=>({id:x.id,t:by(x.t),p:by(x.p),o:x.o?by(x.o):null})).filter(f=>f.t&&f.p&&canTry(f.t,f.p,f.o));
   const hearts=new Set(favs.map(f=>f.id)),passed=(st.pairs||[]).filter(x=>x.id[0]==='s'&&!hearts.has(x.id)).map(x=>({t:by(x.t),p:by(x.p),o:x.o?by(x.o):null})).filter(x=>x.t&&x.p);
